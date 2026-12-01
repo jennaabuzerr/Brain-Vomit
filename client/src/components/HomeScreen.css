@@ -99,3 +99,24 @@
     font-size: 28px;
   }
 }
+
+/* ============================================================
+   Date Filter Banner — appears when a calendar date is clicked
+   ============================================================ */
+.date-filter-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border: 2px solid var(--brain-pink);
+  border-radius: 12px;
+  background: #fce1eb;
+  font-family: var(--font-body);
+}
+
+.date-filter-banner button {
+  font-size: 0.8rem;
+  padding: 3px 12px;
+}

@@ -74,3 +74,24 @@
   background: var(--brain-pink);
   margin-top: 1px;
 }
+
+/* ============================================================
+   Clickable Dates — hover and selected states
+   ============================================================ */
+.mini-cal-day {
+  cursor: pointer;
+}
+
+.mini-cal-day:hover {
+  background: #fce1eb;
+}
+
+.mini-cal-today:hover {
+  background: var(--brain-pink);
+}
+
+.mini-cal-selected {
+  outline: 2px solid var(--brain-pink);
+  outline-offset: -2px;
+  font-weight: bold;
+}

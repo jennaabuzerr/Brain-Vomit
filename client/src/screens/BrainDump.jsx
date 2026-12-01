@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { useAuth } from "@clerk/clerk-react";
+import { apiFetch } from "../api";
 import BrainIcon from "../components/BrainIcon";
 import "../components/BrainDump.css";
 import ThoughtBubble from "../components/ThoughtBubble";
@@ -6,6 +8,11 @@ import Legend from "../components/Legend";
 import categories from "../data/categories";
 
 function BrainDump() {
+  // ============================================================
+  // Auth — getToken proves to the server who is logged in
+  // ============================================================
+  const { getToken } = useAuth();
+
   // ============================================================
   // State — data this component tracks and re-renders on
   // ============================================================
@@ -59,18 +66,23 @@ function BrainDump() {
   // ============================================================
   useEffect(() => {
     async function fetchTasks() {
-      const response = await fetch("https://brain-vomit-production.up.railway.app/api/tasks");
-      const data = await response.json();
-      setTasks(data);
-      // Generate a scatter position for each task
-      const positions = {};
-      data.forEach((task, index) => {
-        positions[task.id] = generateScatterPosition(index, data.length);
-      });
-      setScatterPositions(positions);
+      try {
+        const response = await apiFetch(getToken, "/api/tasks");
+        const data = await response.json();
+        setTasks(data);
+        // Generate a scatter position for each task
+        const positions = {};
+        data.forEach((task, index) => {
+          positions[task.id] = generateScatterPosition(index, data.length);
+        });
+        setScatterPositions(positions);
+      } catch (error) {
+        console.error("Could not load tasks", error);
+        setError("Could not load your brain, please refresh");
+      }
     }
     fetchTasks();
-  }, []);
+  }, [getToken]);
 
   // ============================================================
   // Auto-Grow Textarea — expands the thought bubble as you type,
@@ -88,17 +100,16 @@ function BrainDump() {
   // Send to Brain — categorizes and saves a new task via AI
   // ============================================================
   async function handleSubmit() {
+    if (!rawText.trim()) return; // nothing typed, nothing to send
     setError(null);
     setIsSubmitting(true);
     try {
-      const response = await fetch("https://brain-vomit-production.up.railway.app/api/categorize", {
+      await apiFetch(getToken, "/api/categorize", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ raw_text: rawText }),
       });
 
-      const data = await response.json();
-      const refreshed = await fetch("https://brain-vomit-production.up.railway.app/api/tasks");
+      const refreshed = await apiFetch(getToken, "/api/tasks");
       const updatedTasks = await refreshed.json();
       setTasks(updatedTasks);
       const newPositions = {};
@@ -125,9 +136,7 @@ function BrainDump() {
   async function handleDelete(id) {
     setError(null);
     try {
-      const response = await fetch(`https://brain-vomit-production.up.railway.app/api/tasks/${id}`, {
-        method: "DELETE",
-      });
+      await apiFetch(getToken, `/api/tasks/${id}`, { method: "DELETE" });
       setTasks(tasks.filter((t) => t.id !== id));
     } catch (error) {
       console.error("Something went wrong, please try again", error);
@@ -141,13 +150,8 @@ function BrainDump() {
   async function handleClearBrain() {
     setError(null);
     try {
-      await Promise.all(
-        tasks.map((task) =>
-          fetch(`https://brain-vomit-production.up.railway.app/api/tasks/${task.id}`, {
-            method: "DELETE",
-          }),
-        ),
-      );
+      // One request clears this user's whole brain
+      await apiFetch(getToken, "/api/tasks", { method: "DELETE" });
       setTasks([]);
     } catch (error) {
       console.error("Something went wrong, please try again", error);
@@ -177,12 +181,12 @@ function BrainDump() {
     setError(null);
     try {
       const currentTask = tasks.find((t) => t.id === id);
-      await fetch(`https://brain-vomit-production.up.railway.app/api/tasks/${id}`, {
+      await apiFetch(getToken, `/api/tasks/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...editForm, section: currentTask?.section }),
       });
-      setTasks(tasks.map((t) => (t.id === id ? { ...editForm, id: t.id, section: t.section } : t)));
+      // Keep every existing field (position, user_id, etc.), overwrite only what was edited
+      setTasks(tasks.map((t) => (t.id === id ? { ...t, ...editForm } : t)));
       setEditingId(null);
     } catch (error) {
       console.error("Something went wrong, please try again", error);
@@ -396,6 +400,30 @@ function BrainDump() {
             {isSubmitting ? "Thinking..." : "Send to Brain"}
           </button>
         </div>
+
+        {/* ============================================================
+            Mobile Input — phones hide the thought bubble (no room for
+            it), so this full-width box takes over at 600px and below.
+            It shares rawText + handleSubmit with the bubble.
+            ============================================================ */}
+        <form
+          className="mobile-dump"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSubmit();
+          }}
+        >
+          <textarea
+            className="mobile-dump-input"
+            placeholder="Dump your thoughts here..."
+            rows={3}
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+          />
+          <button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "Thinking..." : "Send to Brain"}
+          </button>
+        </form>
 
         <br />
         {error && <p>{error}</p>}

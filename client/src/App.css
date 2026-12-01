@@ -182,3 +182,32 @@
     border-right-color: var(--border);
   }
 }
+
+/* ============================================================
+   Auth — logged-out landing page and the profile menu
+   ============================================================ */
+.auth-landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 80vh;
+  padding: 20px;
+  text-align: center;
+  font-family: var(--font-body);
+}
+
+.auth-buttons {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.user-menu {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 100;
+}

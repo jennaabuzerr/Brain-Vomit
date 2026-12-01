@@ -3,10 +3,14 @@ import '../components/MiniCalendar.css';
 
 // ============================================================
 // MiniCalendar — displays the current month with dots on
-// dates that have tasks due. Receives tasks as a prop from
-// HomeScreen.
+// dates that have tasks due. Clicking a date tells HomeScreen to
+// filter the list to that day; clicking it again clears the filter.
+// Props:
+//   tasks         — every task (used for the dots)
+//   selectedDate  — the clicked "YYYY-MM-DD" string, or null
+//   onSelectDate  — function to call with the new selection
 // ============================================================
-function MiniCalendar({ tasks }) {
+function MiniCalendar({ tasks, selectedDate, onSelectDate }) {
 
   // ============================================================
   // State — which month/year is currently displayed.
@@ -107,7 +111,16 @@ function MiniCalendar({ tasks }) {
           return (
             <div
               key={dateStr}
-              className={`mini-cal-day ${isToday ? 'mini-cal-today' : ''}`}
+              className={`mini-cal-day ${isToday ? 'mini-cal-today' : ''} ${selectedDate === dateStr ? 'mini-cal-selected' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectDate(selectedDate === dateStr ? null : dateStr)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectDate(selectedDate === dateStr ? null : dateStr);
+                }
+              }}
             >
               {day}
               {hasTasks && <span className="mini-cal-dot" />}

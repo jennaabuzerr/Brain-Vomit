@@ -1,10 +1,16 @@
-//import better-sqlite3
+// ============================================================
+// Database Setup — opens SQLite and makes sure the tasks table
+// has every column the app needs
+// ============================================================
 const database = require("better-sqlite3");
 
-//open database file
-const db = new database('brainvomit.db');
+// DB_PATH lets you point the database at a persistent disk
+// (e.g. a Railway volume mounted at /data). Defaults to a local file.
+const db = new database(process.env.DB_PATH || "brainvomit.db");
 
-//create a table
+// ============================================================
+// Create the table (only runs the first time)
+// ============================================================
 db.exec(`
   CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,12 +23,26 @@ db.exec(`
   )
 `);
 
-// Add section column if it doesn't exist yet
-// (handles both fresh deploys and existing databases)
-try {
-  db.exec('ALTER TABLE tasks ADD COLUMN section TEXT DEFAULT NULL;');
-} catch (e) {
-  // Column already exists ignore the error
+// ============================================================
+// Add newer columns if they don't exist yet
+// (works for fresh deploys AND databases created by v1)
+//   section  — manual section override from drag-and-drop
+//   user_id  — the Clerk user who owns the task (v2 accounts)
+//   position — saved display order (lower number = higher up)
+// ============================================================
+function addColumn(sql) {
+  try {
+    db.exec(sql);
+  } catch (e) {
+    // Column already exists — ignore
+  }
 }
+
+addColumn("ALTER TABLE tasks ADD COLUMN section TEXT DEFAULT NULL;");
+addColumn("ALTER TABLE tasks ADD COLUMN user_id TEXT DEFAULT NULL;");
+addColumn("ALTER TABLE tasks ADD COLUMN position INTEGER DEFAULT 0;");
+
+// Index so "all of this user's tasks" stays fast
+db.exec("CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id)");
 
 module.exports = db;

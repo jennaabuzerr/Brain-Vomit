@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { useAuth } from "@clerk/clerk-react";
+import { apiFetch } from "../api";
 import "../components/HomeScreen.css";
 import categories from '../data/categories';
 import MiniCalendar from "../components/MiniCalendar";
@@ -90,19 +92,29 @@ const sensors = useSensors(
   // ============================================================
   const [tasks, setTasks] = useState([]);
   const [sortBy, setSortBy] = useState("none");
-
+  // The calendar date the user clicked ("YYYY-MM-DD"), or null for "show everything"
+  const [selectedDate, setSelectedDate] = useState(null);
 
   // ============================================================
-  // Fetch Tasks — loads all saved tasks on mount
+  // Auth — getToken proves to the server who is logged in
+  // ============================================================
+  const { getToken } = useAuth();
+
+  // ============================================================
+  // Fetch Tasks — loads this user's saved tasks on mount
   // ============================================================
   useEffect(() => {
     async function fetchTasks() {
-      const response = await fetch("https://brain-vomit-production.up.railway.app/api/tasks");
-      const data = await response.json();
-      setTasks(data);
+      try {
+        const response = await apiFetch(getToken, "/api/tasks");
+        const data = await response.json();
+        setTasks(data);
+      } catch (error) {
+        console.error("Could not load tasks", error);
+      }
     }
     fetchTasks();
-  }, []);
+  }, [getToken]);
 
   // ============================================================
   // Countdown Helpers — turn a deadline into days/hours/minutes,
@@ -149,10 +161,12 @@ const sensors = useSensors(
   // Delete Task — removes one task by id
   // ============================================================
   async function handleDelete(id) {
-    await fetch(`https://brain-vomit-production.up.railway.app/api/tasks/${id}`, {
-      method: "DELETE",
-    });
-    setTasks(tasks.filter((task) => task.id !== id));
+    try {
+      await apiFetch(getToken, `/api/tasks/${id}`, { method: "DELETE" });
+      setTasks(tasks.filter((task) => task.id !== id));
+    } catch (error) {
+      console.error("Could not delete task", error);
+    }
   }
 
   // ============================================================
@@ -173,17 +187,35 @@ const sensors = useSensors(
   const overTask = overIsSection ? null : tasks.find((t) => t.id === overId);
   const overSection = overIsSection ? overId : getTaskSection(overTask);
 
+  const previousTasks = tasks; // saved so we can undo if the server says no
+
   if (activeSection === overSection) {
     // Same section — reorder within section
-    if (!overIsSection && taskId !== overId) {
+    // (skipped while a sort is active, since the sort decides the order then)
+    if (!overIsSection && taskId !== overId && sortBy === "none") {
       const sectionTasks = tasks.filter((t) => getTaskSection(t) === activeSection);
       const oldIndex = sectionTasks.findIndex((t) => t.id === taskId);
       const newIndex = sectionTasks.findIndex((t) => t.id === overId);
       const reordered = arrayMove(sectionTasks, oldIndex, newIndex);
 
-      // Rebuild full task list with new order for this section
-      const otherTasks = tasks.filter((t) => getTaskSection(t) !== activeSection);
-      setTasks([...otherTasks, ...reordered]);
+      // Put the reordered tasks back into the slots this section already
+      // occupied, so tasks in other sections keep their place
+      let next = 0;
+      const newTasks = tasks.map((t) =>
+        getTaskSection(t) === activeSection ? reordered[next++] : t
+      );
+      setTasks(newTasks);
+
+      // Save the new order so it survives a refresh
+      try {
+        await apiFetch(getToken, '/api/tasks/order', {
+          method: 'PUT',
+          body: JSON.stringify({ ids: newTasks.map((t) => t.id) }),
+        });
+      } catch (error) {
+        console.error("Could not save order", error);
+        setTasks(previousTasks);
+      }
     }
   } else {
     // Different section — move between sections
@@ -191,11 +223,15 @@ const sensors = useSensors(
       t.id === taskId ? { ...t, section: overSection } : t
     ));
 
-    await fetch(`https://brain-vomit-production.up.railway.app/api/tasks/${taskId}/section`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ section: overSection }),
-    });
+    try {
+      await apiFetch(getToken, `/api/tasks/${taskId}/section`, {
+        method: 'PATCH',
+        body: JSON.stringify({ section: overSection }),
+      });
+    } catch (error) {
+      console.error("Could not save section", error);
+      setTasks(previousTasks);
+    }
   }
 }
 
@@ -211,27 +247,49 @@ function getTaskSection(task) {
   return getCountdown(task.deadline).days <= 14 ? 'upcoming' : 'keep-in-mind';
 }
 
+  // ============================================================
+  // Calendar Filter — when a date is clicked, only tasks due on
+  // that day are shown. No date selected = show everything.
+  // ============================================================
+  const shownTasks = selectedDate
+    ? tasks.filter((task) => task.deadline && task.deadline.split("T")[0] === selectedDate)
+    : tasks;
+
   // ======================================================================================
   // Split Tasks — checks manual section override first, then
   // falls back to deadline calculation
   // =======================================================================================
-  const overdue = tasks.filter((task) => {
+  const overdue = shownTasks.filter((task) => {
     if (getCountdown(task.deadline).isOverdue) return true;
     return false;
   });
-  const upcoming = tasks.filter((task) => {
+  const upcoming = shownTasks.filter((task) => {
     if (getCountdown(task.deadline).isOverdue) return false;
     if (task.section === 'upcoming') return true;
     if (task.section === 'keep-in-mind') return false;
     return getCountdown(task.deadline).days <= 14;
   });
 
-const keepInMind = tasks.filter((task) => {
+const keepInMind = shownTasks.filter((task) => {
   if (getCountdown(task.deadline).isOverdue) return false;
   if (task.section === 'keep-in-mind') return true;
   if (task.section === 'upcoming') return false;
   return getCountdown(task.deadline).days > 14;
 });
+
+  // ============================================================
+  // formatSelectedDate — "2026-12-05" -> "Sat, Dec 5, 2026"
+  // (built from parts so the timezone can't shift the day)
+  // ============================================================
+  function formatSelectedDate(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("default", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }
 
   // ============================================================
   // Function Render - JSX Cards are all repeated
@@ -273,12 +331,24 @@ const keepInMind = tasks.filter((task) => {
       <div className="home-layout">
         {/* Sidebar with calendar */}
         <div className="home-sidebar">
-          <MiniCalendar tasks={tasks} />
+          <MiniCalendar
+            tasks={tasks}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+          />
         </div>
         {/* Main content */}
         <div className="home-page">
           <h1 className="welcome">Welcome To My Brain Vomit!</h1>
       <br />
+
+    {/* Shows which date is filtered, with a button to go back to everything */}
+    {selectedDate && (
+      <div className="date-filter-banner">
+        <span>Showing tasks due {formatSelectedDate(selectedDate)}</span>
+        <button onClick={() => setSelectedDate(null)}>Show all</button>
+      </div>
+    )}
 
     <div className="sort-controls">
       <label>Sort by: </label>
@@ -326,7 +396,7 @@ const keepInMind = tasks.filter((task) => {
         </SortableCard>
       ))}
       {upcoming.length === 0 && (
-        <p className="empty-state">Nothing here — dump a thought!</p>
+        <p className="empty-state">{selectedDate ? "Nothing due here" : "Nothing here — dump a thought!"}</p>
       )}
     </SortableContext>
   </DroppableSection>
@@ -344,7 +414,7 @@ const keepInMind = tasks.filter((task) => {
         </SortableCard>
       ))}
       {keepInMind.length === 0 && (
-        <p className="empty-state">Nothing here — dump a thought!</p>
+        <p className="empty-state">{selectedDate ? "Nothing due here" : "Nothing here — dump a thought!"}</p>
       )}
     </SortableContext>
   </DroppableSection>
