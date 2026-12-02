@@ -261,3 +261,33 @@
   margin-top: 8px;
   max-width: 100px;
 }
+
+/* ============================================================
+   Toast — confirmation message just above the bottom nav
+   ============================================================ */
+@keyframes toastIn {
+  0%   { opacity: 0; transform: translate(-50%, 12px); }
+  100% { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.toast {
+  position: fixed;
+  bottom: 88px; /* just above the bottom nav */
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  box-sizing: border-box;
+  padding: 10px 20px;
+  background: var(--brain-pink);
+  color: white;
+  border-radius: 999px;
+  box-shadow: 3px 4px 0 #b8386a;
+  font-family: var(--font-body);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; /* long task names get cut with ... */
+  z-index: 200;
+  animation: toastIn 0.25s ease;
+}

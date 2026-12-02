@@ -94,6 +94,8 @@ const sensors = useSensors(
   const [sortBy, setSortBy] = useState("none");
   // The calendar date the user clicked ("YYYY-MM-DD"), or null for "show everything"
   const [selectedDate, setSelectedDate] = useState(null);
+  // Phones hide the calendar behind a button; this tracks whether it is open
+  const [showCalendar, setShowCalendar] = useState(false);
 
   // ============================================================
   // Auth — getToken proves to the server who is logged in
@@ -330,11 +332,14 @@ const keepInMind = shownTasks.filter((task) => {
     return (
       <div className="home-layout">
         {/* Sidebar with calendar */}
-        <div className="home-sidebar">
+        <div className={`home-sidebar ${showCalendar ? "open" : ""}`}>
           <MiniCalendar
             tasks={tasks}
             selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
+            onSelectDate={(date) => {
+              setSelectedDate(date);
+              setShowCalendar(false); // close the phone calendar after picking
+            }}
           />
         </div>
         {/* Main content */}
@@ -357,6 +362,10 @@ const keepInMind = shownTasks.filter((task) => {
         <option value="priority">Priority</option>
         <option value="category">Category</option>
       </select>
+      {/* Only visible on phones (see HomeScreen.css) */}
+      <button className="calendar-toggle" onClick={() => setShowCalendar(!showCalendar)}>
+        📅 {showCalendar ? "Hide calendar" : "Calendar"}
+      </button>
     </div>
 
     {/* DndContext is the "desk" — everything draggable sits inside it */}
@@ -367,7 +376,7 @@ const keepInMind = shownTasks.filter((task) => {
 >
   {overdue.length > 0 && (
     <>
-      <h2 className="overdue">Overdue...</h2>
+      <h2 className="overdue">Overdue <span className="section-count">{overdue.length}</span></h2>
       <DroppableSection id="overdue">
         <SortableContext
           items={sortTasks(overdue).map((t) => t.id)}
@@ -384,7 +393,7 @@ const keepInMind = shownTasks.filter((task) => {
     </>
   )}
 
-  <h2 className="upcoming">Upcoming...</h2>
+  <h2 className="upcoming">Upcoming <span className="section-count">{upcoming.length}</span></h2>
   <DroppableSection id="upcoming">
     <SortableContext
       items={sortTasks(upcoming).map((t) => t.id)}
@@ -402,7 +411,7 @@ const keepInMind = shownTasks.filter((task) => {
   </DroppableSection>
   <br />
 
-  <h2 className="keep-in-mind">Keep in Mind...</h2>
+  <h2 className="keep-in-mind">Keep in Mind <span className="section-count">{keepInMind.length}</span></h2>
   <DroppableSection id="keep-in-mind">
     <SortableContext
       items={sortTasks(keepInMind).map((t) => t.id)}

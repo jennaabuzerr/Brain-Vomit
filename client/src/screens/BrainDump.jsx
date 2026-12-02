@@ -34,6 +34,24 @@ function BrainDump() {
   const [scatterPositions, setScatterPositions] = useState({});
 
   // ============================================================
+  // Toast — a small message that pops up after a thought is saved
+  // and disappears on its own after a few seconds
+  // ============================================================
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+
+  function showToast(message) {
+    setToast(message);
+    clearTimeout(toastTimer.current); // restart the countdown if one is already showing
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  }
+
+  // Stop the timer if the screen closes while a toast is showing
+  useEffect(() => {
+    return () => clearTimeout(toastTimer.current);
+  }, []);
+
+  // ============================================================
   // Brain Theme — color presets for the brain, saved to
   // localStorage so the choice persists between sessions
   // ============================================================
@@ -104,10 +122,11 @@ function BrainDump() {
     setError(null);
     setIsSubmitting(true);
     try {
-      await apiFetch(getToken, "/api/categorize", {
+      const response = await apiFetch(getToken, "/api/categorize", {
         method: "POST",
         body: JSON.stringify({ raw_text: rawText }),
       });
+      const created = await response.json(); // the task the AI just made
 
       const refreshed = await apiFetch(getToken, "/api/tasks");
       const updatedTasks = await refreshed.json();
@@ -122,6 +141,7 @@ function BrainDump() {
       setIsPulsing(true);
       setTimeout(() => setIsPulsing(false), 400);
       setRawText("");
+      showToast(`Added: ${created.name} 🧠`);
     } catch (error) {
       console.error("Something went wrong, please try again", error);
       setError("Something went wrong, please try again");
@@ -428,6 +448,13 @@ function BrainDump() {
         <br />
         {error && <p>{error}</p>}
       </div>
+
+      {/* Pop-up confirmation after a thought is saved */}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
