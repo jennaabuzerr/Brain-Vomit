@@ -56,25 +56,34 @@ function requireUser(req, res, next) {
 app.use('/api', requireUser);
 
 // ============================================================
-// Helper — the next free position number at the bottom of a
-// user's list, so new tasks land at the end
+// Helpers
+//   nextPosition — the next free position at the bottom of a
+//   user's list, so new tasks land at the end
+//   parseId — turns "12" into 12, or null if it isn't a whole number
 // ============================================================
-function nextPosition(userId) {
-  const row = db
-    .prepare('SELECT COALESCE(MAX(position), 0) + 1 AS next FROM tasks WHERE user_id = ?')
-    .get(userId);
-  return row.next;
+async function nextPosition(userId) {
+  const { rows } = await db.query(
+    'SELECT COALESCE(MAX(position), 0) + 1 AS next FROM tasks WHERE user_id = $1',
+    [userId]
+  );
+  return rows[0].next;
+}
+
+function parseId(value) {
+  const id = Number(value);
+  return Number.isInteger(id) ? id : null;
 }
 
 // ============================================================
 // Create Task — saves a task with already-known fields
 // ============================================================
-app.post('/api/tasks', (req, res) => {
+app.post('/api/tasks', async (req, res) => {
   const { raw_text, name, deadline, category, priority } = req.body;
 
-  db.prepare(
-    'INSERT INTO tasks (raw_text, name, deadline, category, priority, created_at, user_id, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(raw_text, name, deadline, category, priority, new Date().toISOString(), req.userId, nextPosition(req.userId));
+  await db.query(
+    'INSERT INTO tasks (raw_text, name, deadline, category, priority, created_at, user_id, position) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [raw_text, name, deadline, category, priority, new Date().toISOString(), req.userId, await nextPosition(req.userId)]
+  );
 
   res.send('Task saved');
 });
@@ -83,11 +92,12 @@ app.post('/api/tasks', (req, res) => {
 // Read Tasks — returns only the logged-in user's tasks,
 // in their saved order
 // ============================================================
-app.get('/api/tasks', (req, res) => {
-  const tasks = db
-    .prepare('SELECT * FROM tasks WHERE user_id = ? ORDER BY position ASC, id ASC')
-    .all(req.userId);
-  res.json(tasks);
+app.get('/api/tasks', async (req, res) => {
+  const { rows } = await db.query(
+    'SELECT * FROM tasks WHERE user_id = $1 ORDER BY position ASC, id ASC',
+    [req.userId]
+  );
+  res.json(rows);
 });
 
 // ============================================================
@@ -95,17 +105,16 @@ app.get('/api/tasks', (req, res) => {
 // structured result it returns
 // ============================================================
 app.post('/api/categorize', async (req, res) => {
-  try {
-    const { raw_text } = req.body;
-    if (!raw_text || !raw_text.trim()) {
-      return res.status(400).json({ error: 'Type something first' });
-    }
+  const { raw_text } = req.body;
+  if (!raw_text || !raw_text.trim()) {
+    return res.status(400).json({ error: 'Type something first' });
+  }
 
-    const structuredTask = await categorizeTask(raw_text);
+  const structuredTask = await categorizeTask(raw_text);
 
-    db.prepare(
-      'INSERT INTO tasks (raw_text, name, deadline, category, priority, created_at, user_id, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(
+  await db.query(
+    'INSERT INTO tasks (raw_text, name, deadline, category, priority, created_at, user_id, position) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [
       raw_text,
       structuredTask.name,
       structuredTask.deadline,
@@ -113,32 +122,30 @@ app.post('/api/categorize', async (req, res) => {
       structuredTask.priority,
       new Date().toISOString(),
       req.userId,
-      nextPosition(req.userId)
-    );
+      await nextPosition(req.userId),
+    ]
+  );
 
-    res.json(structuredTask);
-  } catch (err) {
-    console.error('Categorize failed:', err);
-    res.status(500).json({ error: 'Could not categorize that thought' });
-  }
+  res.json(structuredTask);
 });
 
 // ============================================================
 // Save Order — receives the full list of task ids in their new
-// order and stores each one's position. The WHERE user_id check
-// means you can never reorder someone else's tasks.
+// order and stores each one's position in a single statement.
+// The user_id check means you can never reorder someone else's tasks.
 // ============================================================
-app.put('/api/tasks/order', (req, res) => {
+app.put('/api/tasks/order', async (req, res) => {
   const { ids } = req.body;
-  if (!Array.isArray(ids)) {
-    return res.status(400).json({ error: 'ids must be an array' });
+  if (!Array.isArray(ids) || !ids.every(Number.isInteger)) {
+    return res.status(400).json({ error: 'ids must be an array of numbers' });
   }
 
-  const update = db.prepare('UPDATE tasks SET position = ? WHERE id = ? AND user_id = ?');
-  const saveAll = db.transaction((list) => {
-    list.forEach((id, index) => update.run(index + 1, id, req.userId));
-  });
-  saveAll(ids);
+  await db.query(
+    `UPDATE tasks SET position = v.pos
+     FROM unnest($1::int[]) WITH ORDINALITY AS v(id, pos)
+     WHERE tasks.id = v.id AND tasks.user_id = $2`,
+    [ids, req.userId]
+  );
 
   res.send('Order saved');
 });
@@ -146,18 +153,19 @@ app.put('/api/tasks/order', (req, res) => {
 // ============================================================
 // Clear Brain — deletes every task belonging to this user
 // ============================================================
-app.delete('/api/tasks', (req, res) => {
-  db.prepare('DELETE FROM tasks WHERE user_id = ?').run(req.userId);
+app.delete('/api/tasks', async (req, res) => {
+  await db.query('DELETE FROM tasks WHERE user_id = $1', [req.userId]);
   res.send('Brain cleared');
 });
 
 // ============================================================
 // Delete Task — removes one of this user's tasks by id
 // ============================================================
-app.delete('/api/tasks/:id', (req, res) => {
-  const { id } = req.params;
+app.delete('/api/tasks/:id', async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'Bad task id' });
 
-  db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(id, req.userId);
+  await db.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [id, req.userId]);
 
   res.send('Task deleted');
 });
@@ -166,33 +174,43 @@ app.delete('/api/tasks/:id', (req, res) => {
 // Update Task — edits an existing task's fields including
 // optional section override from drag-and-drop
 // ============================================================
-app.put('/api/tasks/:id', (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, deadline, category, priority, section } = req.body;
+app.put('/api/tasks/:id', async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'Bad task id' });
 
-    db.prepare(
-      'UPDATE tasks SET name = ?, category = ?, priority = ?, deadline = ?, section = ? WHERE id = ? AND user_id = ?'
-    ).run(name, category, priority, deadline, section ?? null, id, req.userId);
+  const { name, deadline, category, priority, section } = req.body;
 
-    res.send('Task Updated');
-  } catch (err) {
-    console.error('Update failed:', err);
-    res.status(500).json({ error: 'Could not update task' });
-  }
+  await db.query(
+    'UPDATE tasks SET name = $1, category = $2, priority = $3, deadline = $4, section = $5 WHERE id = $6 AND user_id = $7',
+    [name, category, priority, deadline, section ?? null, id, req.userId]
+  );
+
+  res.send('Task Updated');
 });
 
 // ============================================================
 // Update Section Only — called by drag-and-drop to move a task
 // between sections without touching any other fields
 // ============================================================
-app.patch('/api/tasks/:id/section', (req, res) => {
-  const { id } = req.params;
-  const { section } = req.body;
+app.patch('/api/tasks/:id/section', async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'Bad task id' });
 
-  db.prepare('UPDATE tasks SET section = ? WHERE id = ? AND user_id = ?').run(section, id, req.userId);
+  await db.query(
+    'UPDATE tasks SET section = $1 WHERE id = $2 AND user_id = $3',
+    [req.body.section ?? null, id, req.userId]
+  );
 
   res.send('Section updated');
+});
+
+// ============================================================
+// Error Handler — any failure above (database down, AI error)
+// ends up here and returns JSON instead of crashing the server
+// ============================================================
+app.use((err, req, res, next) => {
+  console.error('Request failed:', err);
+  res.status(500).json({ error: 'Something went wrong' });
 });
 
 // ============================================================

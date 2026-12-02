@@ -18,9 +18,9 @@ Type it all out, let AI make sense of it. Brain Vomit turns a messy, unfiltered 
 
 - **Frontend:** React (Vite), custom CSS (no UI framework), `@dnd-kit` for drag-and-drop, Clerk for authentication
 - **Backend:** Node.js + Express, Clerk token verification on every API route
-- **Database:** SQLite (via `better-sqlite3`), every query filtered by user id
+- **Database:** PostgreSQL (hosted on Neon), every query filtered by user id
 - **AI:** Anthropic Claude API, used to parse raw text into structured, categorized tasks
-- **Hosting:** Vercel (frontend), Railway (backend)
+- **Hosting:** Vercel (frontend), Render (backend), Neon (database)
 
 ## Live demo
 
@@ -42,7 +42,9 @@ npm install
 npm run dev
 ```
 
-You'll need a free [Clerk](https://clerk.com) application (publishable + secret keys) and an Anthropic API key. In production, set `VITE_CLERK_PUBLISHABLE_KEY` on Vercel and `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `ANTHROPIC_API_KEY` on Railway. Attach a Railway volume and set `DB_PATH` (e.g. `/data/brainvomit.db`) if you want data to survive redeploys.
+You'll need a free [Clerk](https://clerk.com) application (publishable + secret keys), an Anthropic API key, and a Postgres database (a free [Neon](https://neon.com) project works). Locally, put them in `server/.env` and `client/.env.local` (see the `.env.example` files).
+
+In production: set `VITE_CLERK_PUBLISHABLE_KEY` and `VITE_API_URL` (your Render URL) on Vercel, and `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `ANTHROPIC_API_KEY`, and `DATABASE_URL` on Render. Render's free tier sleeps after 15 minutes idle, so the first request after a pause takes about a minute.
 
 ## On my use of AI
 
@@ -57,7 +59,7 @@ I'm noting the split because I'd rather be accurate than impressive: I wrote the
 ## What I'd build next
 
 - Weekly view for the calendar
-- A persistent hosted database by default (SQLite on Railway resets on redeploy unless a volume is attached)
+- Always-on hosting (the free backend sleeps when idle)
 
 ---
 

@@ -3,10 +3,9 @@
 // attaches the login token to every request
 // ============================================================
 
-// In production this is the Railway server. For local dev, set
-// VITE_API_URL=http://localhost:3001 in client/.env.local
-export const API_URL =
-  import.meta.env.VITE_API_URL || "https://brain-vomit-production.up.railway.app";
+// Set VITE_API_URL to your deployed server's address (e.g. your Render URL)
+// in Vercel's environment variables. Locally it falls back to localhost.
+export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
 // getToken comes from Clerk's useAuth() hook. It returns a fresh
 // token proving who the logged-in user is.

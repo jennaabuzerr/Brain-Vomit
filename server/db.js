@@ -1,48 +1,45 @@
 // ============================================================
-// Database Setup — opens SQLite and makes sure the tasks table
-// has every column the app needs
+// Database Setup — connects to Postgres (Neon in production)
+// and makes sure the tasks table has every column the app needs
 // ============================================================
-const database = require("better-sqlite3");
+require('dotenv').config();
+const { Pool } = require('pg');
 
-// DB_PATH lets you point the database at a persistent disk
-// (e.g. a Railway volume mounted at /data). Defaults to a local file.
-const db = new database(process.env.DB_PATH || "brainvomit.db");
+// DATABASE_URL is the connection string from your Postgres host
+// (Neon gives you one that looks like postgresql://user:pass@host/db)
+if (!process.env.DATABASE_URL) {
+  throw new Error('Missing DATABASE_URL in your environment');
+}
+
+// A "pool" keeps a few connections open and reuses them
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 // ============================================================
-// Create the table (only runs the first time)
+// Create the table + index (safe to run on every start)
+//   section  — manual section override from drag-and-drop
+//   user_id  — the Clerk user who owns the task
+//   position — saved display order (lower number = higher up)
 // ============================================================
-db.exec(`
+const ready = pool.query(`
   CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id SERIAL PRIMARY KEY,
     raw_text TEXT,
     name TEXT,
     deadline TEXT,
     category TEXT,
     priority TEXT,
-    created_at TEXT
-  )
+    created_at TEXT,
+    section TEXT,
+    user_id TEXT,
+    position INTEGER DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id);
 `);
 
-// ============================================================
-// Add newer columns if they don't exist yet
-// (works for fresh deploys AND databases created by v1)
-//   section  — manual section override from drag-and-drop
-//   user_id  — the Clerk user who owns the task (v2 accounts)
-//   position — saved display order (lower number = higher up)
-// ============================================================
-function addColumn(sql) {
-  try {
-    db.exec(sql);
-  } catch (e) {
-    // Column already exists — ignore
-  }
+// query() waits for the table to exist before running anything
+async function query(text, params) {
+  await ready;
+  return pool.query(text, params);
 }
 
-addColumn("ALTER TABLE tasks ADD COLUMN section TEXT DEFAULT NULL;");
-addColumn("ALTER TABLE tasks ADD COLUMN user_id TEXT DEFAULT NULL;");
-addColumn("ALTER TABLE tasks ADD COLUMN position INTEGER DEFAULT 0;");
-
-// Index so "all of this user's tasks" stays fast
-db.exec("CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id)");
-
-module.exports = db;
+module.exports = { query };
