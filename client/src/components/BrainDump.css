@@ -135,6 +135,7 @@
 @media (max-width: 600px) {
   .brain-dump-page {
     padding-top: 120px;
+    padding-bottom: 150px; /* room so the bottom nav never covers the Send button */
     overflow-x: hidden;
   }
 
@@ -152,6 +153,7 @@
   .legend-actions {
     position: static;
     flex-direction: row;
+    align-items: center; /* stops the buttons stretching into tall ovals */
     justify-content: center;
     margin-bottom: 16px;
   }

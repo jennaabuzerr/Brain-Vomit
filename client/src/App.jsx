@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/react";
 import "./App.css";
 import BottomNav from "./components/BottomNav";
+import BrainIcon from "./components/BrainIcon";
 import HomeScreen from "./screens/HomeScreen";
 import BrainDump from "./screens/BrainDump";
 
@@ -24,15 +25,26 @@ function App() {
     <div className="App">
       <Show when="signed-out">
         <div className="auth-landing">
-          <h1 className="welcome">Brain Vomit 🧠</h1>
-          <p>Dump every thought. Let AI sort the chaos.</p>
-          <div className="auth-buttons">
-            <SignInButton mode="modal">
-              <button>Sign In</button>
-            </SignInButton>
-            <SignUpButton mode="modal">
-              <button>Create Account</button>
-            </SignUpButton>
+          <div className="auth-card">
+            <BrainIcon width={150} />
+            <h1 className="auth-title">Brain Vomit</h1>
+            <p className="auth-tagline">Dump every thought. Let AI sort the chaos.</p>
+
+            {/* Quick reasons to sign up */}
+            <ul className="auth-features">
+              <li>✨ AI sorts each thought into a category, priority, and deadline</li>
+              <li>⏰ Live countdowns and a clickable calendar</li>
+              <li>🔒 Your brain is private to your account</li>
+            </ul>
+
+            <div className="auth-buttons">
+              <SignUpButton mode="modal">
+                <button className="primary-btn">Create Account</button>
+              </SignUpButton>
+              <SignInButton mode="modal">
+                <button>Sign In</button>
+              </SignInButton>
+            </div>
           </div>
         </div>
       </Show>
