@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@clerk/react";
 import { apiFetch } from "../api";
 import BrainIcon from "../components/BrainIcon";
 import "../components/BrainDump.css";

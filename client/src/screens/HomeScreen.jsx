@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@clerk/react";
 import { apiFetch } from "../api";
 import "../components/HomeScreen.css";
 import categories from '../data/categories';

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/clerk-react";
+import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/react";
 import "./App.css";
 import BottomNav from "./components/BottomNav";
 import HomeScreen from "./screens/HomeScreen";
@@ -17,12 +17,12 @@ function App() {
 
   // ============================================================
   // Render — logged-out visitors see a welcome page, logged-in
-  // users see the real app. Think of <SignedIn> / <SignedOut> as
-  // two doors: Clerk opens only the one that matches who you are.
+  // users see the real app. Think of <Show when="signed-in"> / <Show when="signed-out"> as
+  // two doors: <Show> opens only the one that matches who you are.
   // ============================================================
   return (
     <div className="App">
-      <SignedOut>
+      <Show when="signed-out">
         <div className="auth-landing">
           <h1 className="welcome">Brain Vomit 🧠</h1>
           <p>Dump every thought. Let AI sort the chaos.</p>
@@ -35,16 +35,16 @@ function App() {
             </SignUpButton>
           </div>
         </div>
-      </SignedOut>
+      </Show>
 
-      <SignedIn>
+      <Show when="signed-in">
         {/* Profile / sign-out menu, top right */}
         <div className="user-menu">
           <UserButton />
         </div>
         {activeScreen === "Home" ? <HomeScreen /> : <BrainDump />}
         <BottomNav activeScreen={activeScreen} onNavigate={onNavigate} />
-      </SignedIn>
+      </Show>
     </div>
   );
 }
