@@ -2,6 +2,10 @@
   position: relative;
   width: 400px;
   margin: 0 auto;
+  /* Center children even when they grow wider than the scene (many tasks) */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .bubble-container {

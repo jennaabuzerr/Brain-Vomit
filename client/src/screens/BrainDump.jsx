@@ -7,6 +7,100 @@ import ThoughtBubble from "../components/ThoughtBubble";
 import Legend from "../components/Legend";
 import categories from "../data/categories";
 
+// ============================================================
+// Scatter Layout — decides where each task tag floats around the
+// brain. Think of placing sticky notes on a wall: each note is
+// measured first, then put in the first free spot so it never
+// covers another note.
+// Positions are offsets (x, y) from the center of the brain area.
+// ============================================================
+
+// Rough size of a tag in pixels, based on its text length and
+// priority (higher priority = bigger text)
+// Tags wrap onto extra lines if the name is wider than maxW.
+function estimateTagSize(task, maxW) {
+  const fontPx =
+    task.priority === "High" ? 20.8 : task.priority === "Medium" ? 16 : 13.6;
+  const textW = task.name.length * fontPx * 0.6; // text only
+  const padding = 30; // left/right padding + border
+  if (textW + padding <= maxW) {
+    return { w: textW + padding, h: fontPx * 1.4 + 16 };
+  }
+  const lines = Math.ceil(textW / (maxW - padding));
+  return { w: maxW, h: lines * fontPx * 1.3 + 16 };
+}
+
+// How far left/right tags may go (narrower on phones)
+function getScatterHalfWidth() {
+  return Math.min(window.innerWidth - 40, 560) / 2;
+}
+
+// Widest a single tag may be before its text wraps to a second line
+function getMaxTagWidth() {
+  return getScatterHalfWidth() * 2 - 8;
+}
+
+// existing = positions already chosen (kept as-is so tags don't jump
+// around when you add a new thought)
+function layoutScatter(taskList, existing, halfWidth) {
+  const result = {};
+  const placed = []; // rectangles already taken: { x, y, w, h }
+  const gap = 8; // breathing room between tags
+
+  // Step 1: keep the tags that already have a spot
+  taskList.forEach((task) => {
+    if (existing[task.id]) {
+      result[task.id] = existing[task.id];
+      placed.push({ ...existing[task.id], ...estimateTagSize(task, getMaxTagWidth()) });
+    }
+  });
+
+  // Step 2: give every new tag the first free spot, searching
+  // outward from the brain in growing rings
+  taskList.forEach((task) => {
+    if (result[task.id]) return;
+    const { w, h } = estimateTagSize(task, getMaxTagWidth());
+
+    // A spot is free if it stays on screen and doesn't overlap any placed tag
+    const isFree = (x, y) =>
+      Math.abs(x) + w / 2 <= halfWidth &&
+      placed.every(
+        (p) =>
+          Math.abs(x - p.x) >= (w + p.w) / 2 + gap ||
+          Math.abs(y - p.y) >= (h + p.h) / 2 + gap,
+      );
+
+    // Try many candidate spots across the whole area and take the one
+    // closest to the brain (with some randomness so it looks scattered).
+    // Tags on the emptier side (above vs below) get a small bonus so they
+    // spread evenly instead of piling up on one side.
+    const balance = placed.reduce((sum, p) => sum + p.y, 0);
+    let spot = null;
+    let bestScore = Infinity;
+    const maxX = halfWidth - w / 2;
+    for (let x = -maxX; x <= maxX; x += 20) {
+      for (let y = -800; y <= 800; y += 12) {
+        const distance = Math.hypot(x / 1.3, y); // x counts less: area is wider than tall
+        if (distance < 90) continue; // leave the middle of the brain clear
+        const score =
+          distance + Math.random() * 60 + (balance > 0 ? y : -y) * 0.15;
+        if (score < bestScore && isFree(x, y)) {
+          bestScore = score;
+          spot = { x, y };
+        }
+      }
+    }
+
+    // Safety net (should never be needed): stack below everything
+    if (!spot) spot = { x: 0, y: placed.length * 50 };
+
+    result[task.id] = spot;
+    placed.push({ ...spot, w, h });
+  });
+
+  return result;
+}
+
 function BrainDump() {
   // ============================================================
   // Auth — getToken proves to the server who is logged in
@@ -88,12 +182,8 @@ function BrainDump() {
         const response = await apiFetch(getToken, "/api/tasks");
         const data = await response.json();
         setTasks(data);
-        // Generate a scatter position for each task
-        const positions = {};
-        data.forEach((task, index) => {
-          positions[task.id] = generateScatterPosition(index, data.length);
-        });
-        setScatterPositions(positions);
+        // Choose a non-overlapping scatter position for each task
+        setScatterPositions(layoutScatter(data, {}, getScatterHalfWidth()));
       } catch (error) {
         console.error("Could not load tasks", error);
         setError("Could not load your brain, please refresh");
@@ -131,13 +221,10 @@ function BrainDump() {
       const refreshed = await apiFetch(getToken, "/api/tasks");
       const updatedTasks = await refreshed.json();
       setTasks(updatedTasks);
-      const newPositions = {};
-      updatedTasks.forEach((task, index) => {
-        newPositions[task.id] =
-          scatterPositions[task.id] ||
-          generateScatterPosition(index, updatedTasks.length);
-      });
-      setScatterPositions(newPositions);
+      // Old tags keep their spots; only the new one gets placed
+      setScatterPositions(
+        layoutScatter(updatedTasks, scatterPositions, getScatterHalfWidth()),
+      );
       setIsPulsing(true);
       setTimeout(() => setIsPulsing(false), 400);
       setRawText("");
@@ -218,7 +305,8 @@ function BrainDump() {
   // Helpers — brain size scales with task count; priority maps
   // to a font size
   // ============================================================
-  const brainSize = Math.min(340 + tasks.length * 20, 600);
+  // (capped so it never grows wider than a phone screen)
+  const brainSize = Math.min(340 + tasks.length * 20, 600, window.innerWidth - 30);
 
   function getPrioritySize(priority) {
     if (priority === "High") {
@@ -230,13 +318,16 @@ function BrainDump() {
     }
   }
 
-  function generateScatterPosition(index, total) {
-    const angle = (index / Math.max(total, 1)) * 2 * Math.PI;
-    const radius = 120 + Math.random() * 40;
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius;
-  return { x, y };
-  }
+  // ============================================================
+  // Scatter Area Height — grows if tags had to be placed far from
+  // the center, so nothing spills over the content below
+  // ============================================================
+  const scatterExtent = Math.max(
+    0,
+    ...tasks.map((t) => Math.abs((scatterPositions[t.id] || { y: 0 }).y) + 40),
+  );
+  const scatterHeight = Math.max(brainSize, scatterExtent * 2 + 20);
+
   // ============================================================
   // Render
   // ============================================================
@@ -275,18 +366,24 @@ function BrainDump() {
         {showList ? (
           <div
             className="brain-scatter"
-            style={{ width: brainSize, height: brainSize }}
+            style={{ width: brainSize, height: scatterHeight }}
           >
             {/* Brain stays visible underneath as the center */}
             <div
-              className={`${isPulsing ? "brain-pulse" : ""} brain-fade`}
-              style={{ position: "absolute", top: 0, left: 0 }}
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+              }}
             >
-              <BrainIcon
-                width={brainSize}
-                color={brainTheme.stroke}
-                fill={brainTheme.fill}
-              />
+              <div className={`${isPulsing ? "brain-pulse" : ""} brain-fade`}>
+                <BrainIcon
+                  width={brainSize}
+                  color={brainTheme.stroke}
+                  fill={brainTheme.fill}
+                />
+              </div>
             </div>
             {/* Tasks scatter around the brain */}
             {tasks.map((task) => {
@@ -305,6 +402,10 @@ function BrainDump() {
                     color: categoryMatch?.color || "var(--brain-pink)",
                     fontSize: getPrioritySize(task.priority),
                     transform: "translate(-50%, -50%)",
+                    width: "max-content",
+                    maxWidth: getMaxTagWidth(), // long names wrap instead of running off screen
+                    whiteSpace: "normal",
+                    textAlign: "center",
                   }}
                   onClick={() => setSelectedId(task.id)}
                 >
