@@ -261,3 +261,10 @@
   right: 16px;
   z-index: 100;
 }
+
+/* On phones the profile button scrolls with the page so it never covers content */
+@media (max-width: 600px) {
+  .user-menu {
+    position: absolute;
+  }
+}

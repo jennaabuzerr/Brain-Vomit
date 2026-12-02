@@ -14,6 +14,15 @@ Type it all out, let AI make sense of it. Brain Vomit turns a messy, unfiltered 
 - **Edit, declutter, clear** — edit or remove a single task, or clear everything in one click.
 - **Category legend and brain color themes.**
 
+## Screenshots
+
+| | |
+|---|---|
+| **Sign in** — a private brain for every account<br><img src="docs/screenshots/landing.png" width="420"> | **Home** — countdowns, a clickable calendar, drag-and-drop sections<br><img src="docs/screenshots/home.png" width="420"> |
+| **Brain** — tasks scattered around it, color-coded by category and sized by priority<br><img src="docs/screenshots/brain-scatter.png" width="420"> | **On your phone** — a full-width input and a collapsible calendar<br><img src="docs/screenshots/mobile-home.png" width="200"> <img src="docs/screenshots/mobile-dump.png" width="200"> |
+
+*Screenshots use demo tasks.*
+
 ## Tech stack
 
 - **Frontend:** React (Vite), custom CSS (no UI framework), `@dnd-kit` for drag-and-drop, Clerk for authentication

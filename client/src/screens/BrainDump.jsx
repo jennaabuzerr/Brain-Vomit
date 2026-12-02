@@ -503,7 +503,8 @@ function BrainDump() {
         )}
         <div
           className="bubble-container"
-          style={{ top: 15, left: brainSize + 50 }}
+          // sits just right of the brain (the brain is centered in a 400px scene)
+          style={{ top: 15, left: (400 + brainSize) / 2 + 20 }}
         >
           <ThoughtBubble />
           <textarea
